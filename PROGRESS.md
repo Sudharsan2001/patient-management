@@ -32,3 +32,9 @@
 - Ran two 45-second k6 tests with 50 VUs and the same 120 synthetic patient records. Both passed with zero HTTP errors.
 - Mean latency was 104.43 ms without cache and 57.88 ms with cache. The warm-cache hit rate was 100% within this workload.
 - Captured throughputs, p95, counters and environment in docs/PERFORMANCE.md and benchmarks/evidence/. Included résumé wording grounded in the observed runs.
+
+## Phase 6 — Infrastructure
+
+- CDK synthesized bootstrap-free templates for a LocalStack VPC/subnet and a single-EC2 deployment. Assertions verified the real template's resource allowlist, IMDSv2, standard CPU credits and encrypted root volume deletion.
+- LocalStack 3.8.1 created the synthesized CloudFormation stack, EC2 verified the subnet's VPC, and CloudFormation deleted the stack. The native emulator verified these operations while the Cloud Docker runtime's VFS disk ran out during the upstream image pull.
+- Prepared real AWS read-only preflight, deployment, verification and teardown scripts. The Cloud workspace had no configured AWS credentials, so account plan, credits, quota, region eligibility and zero-cost exposure could not be verified. No real AWS resources were created.

@@ -1,0 +1,10 @@
+{
+  "name": "patient-management-infrastructure",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {"node": ">=20"},
+  "dependencies": {
+    "aws-cdk-lib": "2.190.0",
+    "constructs": "10.4.2"
+  }
+}
