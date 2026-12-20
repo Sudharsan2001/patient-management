@@ -26,3 +26,9 @@
 - Containerized all five applications with a shared Java 21 runtime, per-service memory limits, private backend networking and health checks. Added PostgreSQL database initialization, Kafka/PG volumes and generated local credentials.
 - The complete smoke suite passed. It checked JWT routing and OpenAPI, patient CRUD, pagination, live gRPC, Redis hits and invalidation, Kafka delivery and dead-letter handling, and billing outage/rollback/recovery.
 - The Cloud VFS driver exhausted its 8 GB disk with upstream layers. Verification used Cloud-only flattened images and a read-only shared mount of the same Temurin JRE, with the repository's Compose services, application JARs and network configuration.
+
+## Phase 5 — Performance evidence
+
+- Ran two 45-second k6 tests with 50 VUs and the same 120 synthetic patient records. Both passed with zero HTTP errors.
+- Mean latency was 104.43 ms without cache and 57.88 ms with cache. The warm-cache hit rate was 100% within this workload.
+- Captured throughputs, p95, counters and environment in docs/PERFORMANCE.md and benchmarks/evidence/. Included résumé wording grounded in the observed runs.
