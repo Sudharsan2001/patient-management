@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+/.work/
+.env
+/cdk.out/
+node_modules/
