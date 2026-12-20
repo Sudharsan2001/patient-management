@@ -8,3 +8,9 @@
 - The root POM duplicates the Patient module. Convert it to an aggregator and share generated billing classes. Preserve existing Boot versions and billing RPC wire names.
 - Use a PostgreSQL outbox for patient events, durable duplicate detection in Analytics, and separate credentials/databases for services with persistence.
 - Baseline verification on Java 21.0.13.1 passed the existing Patient and Billing context tests (one each). Cloud needed a workspace-local JDK and Maven proxy settings.
+
+## Phase 2 — Services and communication
+
+- Added Auth, Analytics and Gateway, and connected the existing Patient and Billing services through the shared protobuf contract. Billing account creation is idempotent by patient ID.
+- Added environment-driven PostgreSQL connections, a patient event outbox and Kafka publishing, and durable duplicate protection and dead-letter handling in Analytics.
+- Maven reactor passed the Patient context test and the Billing network gRPC integration test.

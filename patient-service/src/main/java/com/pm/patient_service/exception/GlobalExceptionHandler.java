@@ -24,7 +24,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(EmailAlreadyExistsException.class)
     public ResponseEntity<Map<String, String>> handleEmailAlreadyExistsException(EmailAlreadyExistsException ex) {
-        logger.warn("Email Already exist {}", ex.getMessage());
+        logger.atWarn().log("patient_email_conflict");
         Map<String, String> errors = new HashMap<>();
         errors.put("message", "Email already exists");
         return ResponseEntity.badRequest().body(errors);
@@ -32,9 +32,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(PatientNotFoundException.class)
     public ResponseEntity<Map<String,String>> handlePatientNotFoundException(PatientNotFoundException ex){
-        logger.warn("Patient not found {}",ex.getMessage());
+        logger.atDebug().log("patient_not_found");
         Map<String,String> errors = new HashMap<>();
         errors.put("message", "Patient not found with id");
-        return ResponseEntity.badRequest().body(errors);
+        return ResponseEntity.status(404).body(errors);
     }
 }

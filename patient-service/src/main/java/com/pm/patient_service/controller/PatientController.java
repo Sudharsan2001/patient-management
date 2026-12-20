@@ -31,6 +31,12 @@ public class PatientController {
         return ResponseEntity.ok().body(patients);
     }
 
+    @GetMapping("/{id}")
+    @Operation(summary = "Get one patient")
+    public PatientResponseDTO getPatient(@PathVariable UUID id) {
+        return patientService.getPatient(id);
+    }
+
     @PostMapping
     @Operation(summary="Create a new Patient")
     public ResponseEntity<PatientResponseDTO> createPatient(@Validated({Default.class, CreatePatientValidationGroup.class}) @RequestBody PatientRequestDTO patientRequestDTO) {
@@ -47,7 +53,7 @@ public class PatientController {
 
     @DeleteMapping("/{id}")
     @Operation(summary="Delete a Patient")
-    public ResponseEntity<Void> deletePatient(@PathVariable UUID id, @Validated({Default.class}) @RequestBody PatientRequestDTO patientRequestDTO){
+    public ResponseEntity<Void> deletePatient(@PathVariable UUID id) {
        patientService.deletePatient(id);
        return ResponseEntity.noContent().build();
     }
