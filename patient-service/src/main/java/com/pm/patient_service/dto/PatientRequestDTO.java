@@ -12,9 +12,11 @@ public class PatientRequestDTO {
 
     @NotBlank(message = "Email is Required")
     @Email(message = "Email should be valid")
+    @Size(max = 254)
     private String email;
 
     @NotBlank(message = "Address is required")
+    @Size(max = 255)
     private String address;
 
     @NotBlank(message = "Date of Birth is required")

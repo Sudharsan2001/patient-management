@@ -7,6 +7,8 @@ import com.pm.patient_service.service.PatientService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.groups.Default;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +31,13 @@ public class PatientController {
     public ResponseEntity<List<PatientResponseDTO>> getPatients() {
         List<PatientResponseDTO> patients = patientService.getPatients();
         return ResponseEntity.ok().body(patients);
+    }
+
+    @GetMapping("/search")
+    @Operation(summary = "Search patients by name or email, 20 per page")
+    public PatientService.PatientPage search(@RequestParam(defaultValue = "") @Size(max = 100) String q,
+                                            @RequestParam(defaultValue = "0") @Min(0) int page) {
+        return patientService.search(q, page);
     }
 
     @GetMapping("/{id}")

@@ -10,6 +10,9 @@ import com.pm.patient_service.repository.PatientRepository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,10 +22,17 @@ public class PatientService {
     private final BillingClient billing;
     private final PatientEvents events;
 
-    public PatientService(PatientRepository patientRepository, BillingClient billing, PatientEvents events) {
+    private static final int PAGE_SIZE = 20;
+    private final PatientCache cache;
+    private final ApplicationEventPublisher localEvents;
+
+    public PatientService(PatientRepository patientRepository, BillingClient billing, PatientEvents events,
+                          PatientCache cache, ApplicationEventPublisher localEvents) {
         this.patientRepository = patientRepository;
         this.billing = billing;
         this.events = events;
+        this.cache = cache;
+        this.localEvents = localEvents;
     }
 
     public List<PatientResponseDTO> getPatients() {
@@ -30,8 +40,20 @@ public class PatientService {
     }
 
     public PatientResponseDTO getPatient(UUID id) {
-        return patientRepository.findById(id).map(PatientMapper::toDTO).orElseThrow(PatientService::notFound);
+        return cache.get(id, () -> patientRepository.findById(id).map(PatientMapper::toDTO)
+                .orElseThrow(PatientService::notFound));
     }
+
+    public PatientPage search(String query, int page) {
+        var pageable = PageRequest.of(page, PAGE_SIZE, Sort.by("name", "id"));
+        var patients = patientRepository.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
+                query, query, pageable).map(PatientMapper::toDTO);
+        return new PatientPage(patients.getContent(), page, PAGE_SIZE, patients.getTotalElements(),
+                patients.getTotalPages());
+    }
+
+    public record PatientPage(List<PatientResponseDTO> content, int page, int size, long totalElements,
+                              int totalPages) {}
 
     @Transactional
     public PatientResponseDTO createPatient(PatientRequestDTO request) {
@@ -55,6 +77,7 @@ public class PatientService {
         patient.setAddress(request.getAddress());
         patient.setDateOfBirth(LocalDate.parse(request.getDateOfBirth()));
         events.enqueue(id, PatientEvents.Type.UPDATED);
+        localEvents.publishEvent(new PatientCache.Changed(id));
         return PatientMapper.toDTO(patient);
     }
 
@@ -63,6 +86,7 @@ public class PatientService {
         patientRepository.findLockedById(id).ifPresent(patient -> {
             patientRepository.delete(patient);
             events.enqueue(id, PatientEvents.Type.DELETED);
+            localEvents.publishEvent(new PatientCache.Changed(id));
         });
     }
 

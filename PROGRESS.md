@@ -14,3 +14,9 @@
 - Added Auth, Analytics and Gateway, and connected the existing Patient and Billing services through the shared protobuf contract. Billing account creation is idempotent by patient ID.
 - Added environment-driven PostgreSQL connections, a patient event outbox and Kafka publishing, and durable duplicate protection and dead-letter handling in Analytics.
 - Maven reactor passed the Patient context test and the Billing network gRPC integration test.
+
+## Phase 3 — Security, caching, pagination and resilience
+
+- Auth issues RS256 bearer tokens. Gateway and Auth validate signatures, issuer, audience and expiration. Only Gateway-facing routes are published by the planned Compose stack.
+- Added 20-record search pages, Redis read-through-on-miss with TTL and post-commit invalidation, and a Resilience4j breaker around deadline-bounded gRPC calls.
+- Maven package passed eight tests, including pagination, database rollback, network gRPC, and valid, expired and invalid JWTs.
