@@ -36,3 +36,7 @@ build/
 .env
 /cdk.out/
 node_modules/
+/secrets/
+/benchmarks/results/
+
+__pycache__/

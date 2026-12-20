@@ -20,3 +20,9 @@
 - Auth issues RS256 bearer tokens. Gateway and Auth validate signatures, issuer, audience and expiration. Only Gateway-facing routes are published by the planned Compose stack.
 - Added 20-record search pages, Redis read-through-on-miss with TTL and post-commit invalidation, and a Resilience4j breaker around deadline-bounded gRPC calls.
 - Maven package passed eight tests, including pagination, database rollback, network gRPC, and valid, expired and invalid JWTs.
+
+## Phase 4 — Compose and end-to-end testing
+
+- Containerized all five applications with a shared Java 21 runtime, per-service memory limits, private backend networking and health checks. Added PostgreSQL database initialization, Kafka/PG volumes and generated local credentials.
+- The complete smoke suite passed. It checked JWT routing and OpenAPI, patient CRUD, pagination, live gRPC, Redis hits and invalidation, Kafka delivery and dead-letter handling, and billing outage/rollback/recovery.
+- The Cloud VFS driver exhausted its 8 GB disk with upstream layers. Verification used Cloud-only flattened images and a read-only shared mount of the same Temurin JRE, with the repository's Compose services, application JARs and network configuration.
