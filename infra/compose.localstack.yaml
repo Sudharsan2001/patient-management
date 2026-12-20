@@ -1,0 +1,15 @@
+services:
+  localstack:
+    image: ${PATIENT_LOCALSTACK_IMAGE:-localstack/localstack:3.8.1}
+    environment:
+      SERVICES: cloudformation,ec2
+      PERSISTENCE: "0"
+      NO_PROXY: localhost,127.0.0.1,localhost.localstack.cloud
+      no_proxy: localhost,127.0.0.1,localhost.localstack.cloud
+    healthcheck:
+      test: ["CMD", "awslocal", "cloudformation", "list-stacks"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    tmpfs:
+      - /var/lib/localstack

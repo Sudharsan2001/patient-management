@@ -1,0 +1,18 @@
+{
+  "started_utc": "2026-12-20T15:13:22Z",
+  "duration": "45s",
+  "vus": 50,
+  "dataset": 120,
+  "k6_exit": 0,
+  "requests": 38491,
+  "throughput_rps": 855.1781391585682,
+  "mean_ms": 57.88487353586499,
+  "p95_ms": 127.3961525,
+  "error_rate": 0,
+  "cache_counters": {
+    "hit": 38491,
+    "miss": 0,
+    "bypass": 0
+  },
+  "cache_hit_rate": 1.0
+}

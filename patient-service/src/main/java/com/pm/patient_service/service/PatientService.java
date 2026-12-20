@@ -7,66 +7,90 @@ import com.pm.patient_service.exception.PatientNotFoundException;
 import com.pm.patient_service.mapper.PatientMapper;
 import com.pm.patient_service.model.Patient;
 import com.pm.patient_service.repository.PatientRepository;
-import org.springframework.stereotype.Service;
-
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PatientService {
     private final PatientRepository patientRepository;
+    private final BillingClient billing;
+    private final PatientEvents events;
 
-    public PatientService(PatientRepository patientRepository) {
+    private static final int PAGE_SIZE = 20;
+    private final PatientCache cache;
+    private final ApplicationEventPublisher localEvents;
+
+    public PatientService(PatientRepository patientRepository, BillingClient billing, PatientEvents events,
+                          PatientCache cache, ApplicationEventPublisher localEvents) {
         this.patientRepository = patientRepository;
+        this.billing = billing;
+        this.events = events;
+        this.cache = cache;
+        this.localEvents = localEvents;
     }
-
 
     public List<PatientResponseDTO> getPatients() {
-        List<Patient> patients = patientRepository.findAll();
-
-        List<PatientResponseDTO> patientResponseDTOs = patients.stream().map(PatientMapper::toDTO).toList();
-
-        return patientResponseDTOs;
+        return patientRepository.findAll().stream().map(PatientMapper::toDTO).toList();
     }
 
-    public PatientResponseDTO createPatient(PatientRequestDTO patientRequestDTO) {
-        //checks whether the patient email id is already exists in db
-        if (patientRepository.existsByEmail(patientRequestDTO.getEmail())) {
-            throw new EmailAlreadyExistsException("A Patient with same email already exists " + patientRequestDTO.getEmail());
+    public PatientResponseDTO getPatient(UUID id) {
+        return cache.get(id, () -> patientRepository.findById(id).map(PatientMapper::toDTO)
+                .orElseThrow(PatientService::notFound));
+    }
+
+    public PatientPage search(String query, int page) {
+        var pageable = PageRequest.of(page, PAGE_SIZE, Sort.by("name", "id"));
+        var patients = patientRepository.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
+                query, query, pageable).map(PatientMapper::toDTO);
+        return new PatientPage(patients.getContent(), page, PAGE_SIZE, patients.getTotalElements(),
+                patients.getTotalPages());
+    }
+
+    public record PatientPage(List<PatientResponseDTO> content, int page, int size, long totalElements,
+                              int totalPages) {}
+
+    @Transactional
+    public PatientResponseDTO createPatient(PatientRequestDTO request) {
+        if (patientRepository.existsByEmail(request.getEmail())) {
+            throw new EmailAlreadyExistsException("Email already exists");
         }
-        //only creates patient if email is unique
-        //converts request DTO to a Data entity model of Patient to save a record in table
-        Patient patient = patientRepository.save(PatientMapper.toModel(patientRequestDTO));
-        //converts Model to a responseDTO to return back to controller
-        PatientResponseDTO patientResponseDTO = PatientMapper.toDTO(patient);
-
-        return patientResponseDTO;
+        Patient patient = patientRepository.saveAndFlush(PatientMapper.toModel(request));
+        events.enqueue(patient.getId(), PatientEvents.Type.CREATED);
+        billing.openAccount(patient.getId());
+        return PatientMapper.toDTO(patient);
     }
 
-    public PatientResponseDTO updatePatient(UUID id, PatientRequestDTO patientRequestDTO) {
-       //Finding the patient with ID if patient not found throw exception
-        Patient patient = patientRepository.findById(id).orElseThrow(() -> new PatientNotFoundException("Patient not found with id "+ id));
-
-        //checks whether the another patient in db with same email as the one we try to update but with diff id and if patient exists it will throw exception
-        if (patientRepository.existsByEmailAndIdNot(patientRequestDTO.getEmail(), id)) {
-            throw new EmailAlreadyExistsException("A Patient with same email already exists " + patientRequestDTO.getEmail());
+    @Transactional
+    public PatientResponseDTO updatePatient(UUID id, PatientRequestDTO request) {
+        Patient patient = patientRepository.findLockedById(id).orElseThrow(PatientService::notFound);
+        if (patientRepository.existsByEmailAndIdNot(request.getEmail(), id)) {
+            throw new EmailAlreadyExistsException("Email already exists");
         }
-
-        patient.setName(patientRequestDTO.getName());
-        patient.setEmail(patientRequestDTO.getEmail());
-        patient.setAddress(patientRequestDTO.getAddress());
-        patient.setDateOfBirth(LocalDate.parse(patientRequestDTO.getDateOfBirth()));
-
-        //updating the changes in repository
-        Patient updatedPatient = patientRepository.save(patient);
-
-        PatientResponseDTO patientResponseDTO = PatientMapper.toDTO(updatedPatient);
-        return patientResponseDTO;
+        patient.setName(request.getName());
+        patient.setEmail(request.getEmail());
+        patient.setAddress(request.getAddress());
+        patient.setDateOfBirth(LocalDate.parse(request.getDateOfBirth()));
+        events.enqueue(id, PatientEvents.Type.UPDATED);
+        localEvents.publishEvent(new PatientCache.Changed(id));
+        return PatientMapper.toDTO(patient);
     }
 
-    public void deletePatient(UUID id){
-     patientRepository.deleteById(id);
+    @Transactional
+    public void deletePatient(UUID id) {
+        patientRepository.findLockedById(id).ifPresent(patient -> {
+            patientRepository.delete(patient);
+            events.enqueue(id, PatientEvents.Type.DELETED);
+            localEvents.publishEvent(new PatientCache.Changed(id));
+        });
+    }
 
+    private static PatientNotFoundException notFound() {
+        return new PatientNotFoundException("Patient not found with id");
     }
 }

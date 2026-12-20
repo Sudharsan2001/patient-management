@@ -1,0 +1,195 @@
+x-java: &java
+  restart: unless-stopped
+  networks: [backend]
+  environment:
+    JAVA_TOOL_OPTIONS: "-Xms32m -Xmx112m -Xss512k -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+  image: eclipse-temurin:21-jre-alpine
+  user: "10001:10001"
+  command: ["java", "-jar", "/app/app.jar"]
+  mem_limit: 288m
+  logging:
+    options: {max-size: "8m", max-file: "2"}
+
+x-health: &http-health
+  interval: 5s
+  timeout: 3s
+  retries: 15
+  start_period: 25s
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    networks: [backend]
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Run scripts/init-local.sh}
+      PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?Run scripts/init-local.sh}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?Run scripts/init-local.sh}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Run scripts/init-local.sh}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Run scripts/init-local.sh}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/postgres-init.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+    mem_limit: 224m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/init-local.sh}
+    command:
+      - sh
+      - -ec
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 40mb --maxmemory-policy allkeys-lru --save "" --appendonly no
+    mem_limit: 72m
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: 72
+      KAFKA_LOG_SEGMENT_BYTES: 33554432
+      KAFKA_LOG_RETENTION_BYTES: 134217728
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_HEAP_OPTS: "-Xms96m -Xmx192m"
+      KAFKA_JVM_PERFORMANCE_OPTS: "-XX:+UseG1GC -XX:ActiveProcessorCount=2"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS='-Xms16m -Xmx64m' /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  billing:
+    <<: *java
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx96m -Xss512k -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      DB_URL: jdbc:postgresql://postgres:5432/billing
+      DB_PASSWORD: ${BILLING_DB_PASSWORD:?Run scripts/init-local.sh}
+    volumes:
+      - ./billing-service/target/billing-service-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "wget -Y off -qO- http://127.0.0.1:4001/actuator/health/readiness >/dev/null"]
+
+  patient:
+    <<: *java
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx128m -Xss512k -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      DB_URL: jdbc:postgresql://postgres:5432/patient
+      DB_PASSWORD: ${PATIENT_DB_PASSWORD:?Run scripts/init-local.sh}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/init-local.sh}
+      PATIENT_CACHE_ENABLED: ${PATIENT_CACHE_ENABLED:-true}
+      PATIENT_CACHE_TTL: ${PATIENT_CACHE_TTL:-PT2M}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      BILLING_HOST: billing
+      BILLING_OPEN_FOR: ${BILLING_OPEN_FOR:-PT5S}
+    volumes:
+      - ./patient-service/target/patient-service-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      billing: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "wget -Y off -qO- http://127.0.0.1:4000/actuator/health/readiness >/dev/null"]
+
+  auth:
+    <<: *java
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx96m -Xss512k -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      DB_URL: jdbc:postgresql://postgres:5432/auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?Run scripts/init-local.sh}
+      AUTH_BOOTSTRAP_EMAIL: ${AUTH_BOOTSTRAP_EMAIL:?Run scripts/init-local.sh}
+      AUTH_BOOTSTRAP_PASSWORD: ${AUTH_BOOTSTRAP_PASSWORD:?Run scripts/init-local.sh}
+      JWT_PUBLIC_KEY: file:/run/keys/jwt-public.pem
+      JWT_PRIVATE_KEY: file:/run/keys/jwt-private.pem
+      JWT_TTL: ${JWT_TTL:-PT15M}
+    volumes:
+      - ./auth-service/target/auth-service-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+      - ./secrets/jwt-private.pem:/run/keys/jwt-private.pem:ro
+      - ./secrets/jwt-public.pem:/run/keys/jwt-public.pem:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "wget -Y off -qO- http://127.0.0.1:4005/actuator/health/readiness >/dev/null"]
+
+  analytics:
+    <<: *java
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx112m -Xss512k -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      DB_URL: jdbc:postgresql://postgres:5432/analytics
+      DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Run scripts/init-local.sh}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    volumes:
+      - ./analytics-service/target/analytics-service-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "wget -Y off -qO- http://127.0.0.1:4002/actuator/health/readiness >/dev/null"]
+
+  gateway:
+    <<: *java
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx96m -Xss512k -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      PATIENT_URL: http://patient:4000
+      AUTH_URL: http://auth:4005
+      ANALYTICS_URL: http://analytics:4002
+      JWT_PUBLIC_KEY: file:/run/keys/jwt-public.pem
+    volumes:
+      - ./api-gateway/target/api-gateway-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+      - ./secrets/jwt-public.pem:/run/keys/jwt-public.pem:ro
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-3000}:3000"
+    depends_on:
+      patient: {condition: service_healthy}
+      auth: {condition: service_healthy}
+      analytics: {condition: service_healthy}
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "wget -Y off -qO- http://127.0.0.1:3000/actuator/health >/dev/null"]
+
+networks:
+  backend: {}
+
+volumes:
+  postgres-data:
+  kafka-data:
