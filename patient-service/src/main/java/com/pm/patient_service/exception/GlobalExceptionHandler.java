@@ -1,6 +1,7 @@
 package com.pm.patient_service.exception;
 
 import com.pm.patient_service.service.BillingClient.BillingUnavailable;
+import java.sql.SQLException;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
@@ -23,10 +24,18 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(errors);
     }
 
-    @ExceptionHandler({EmailAlreadyExistsException.class, DataIntegrityViolationException.class})
-    public ResponseEntity<Map<String, String>> conflict(RuntimeException ex) {
+    @ExceptionHandler(EmailAlreadyExistsException.class)
+    public ResponseEntity<Map<String, String>> conflict() {
         // The original API returns 400 for duplicate emails.
         return ResponseEntity.badRequest().body(Map.of("message", "Email already exists"));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> integrity(DataIntegrityViolationException ex) {
+        if (ex.getMostSpecificCause() instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
+            return conflict();
+        }
+        return ResponseEntity.badRequest().body(Map.of("message", "Patient data violates database constraints"));
     }
 
     @ExceptionHandler(PatientNotFoundException.class)

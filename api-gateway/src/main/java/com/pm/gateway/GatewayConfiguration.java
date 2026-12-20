@@ -27,6 +27,9 @@ class GatewayConfiguration {
                 .route("patients", route -> route.path("/patients", "/patients/**").uri(patient))
                 .route("auth", route -> route.path("/auth/login", "/auth/me", "/auth/validate").uri(auth))
                 .route("analytics", route -> route.path("/analytics/summary", "/analytics/activity").uri(analytics))
+                .route("swagger-assets", route -> route.path("/swagger-ui.html", "/swagger-ui/**").uri(patient))
+                .route("swagger-config", route -> route.path("/openapi/swagger-config")
+                        .filters(f -> f.setPath("/v3/api-docs/swagger-config")).uri(patient))
                 .route("patient-openapi", route -> route.path("/openapi/patients")
                         .filters(f -> f.setPath("/v3/api-docs")).uri(patient))
                 .route("auth-openapi", route -> route.path("/openapi/auth")
@@ -55,7 +58,8 @@ class GatewayConfiguration {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.POST, "/auth/login").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/actuator/health", "/openapi/patients", "/openapi/auth", "/openapi/analytics").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/actuator/health", "/openapi/patients", "/openapi/auth",
+                                "/openapi/analytics", "/openapi/swagger-config", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .pathMatchers("/patients", "/patients/**", "/auth/me", "/auth/validate",
                                 "/analytics/summary", "/analytics/activity").authenticated()
                         .anyExchange().denyAll())

@@ -1,5 +1,10 @@
 package com.pm.auth;
 
+import io.swagger.v3.oas.annotations.OpenAPIDefinition;
+import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.annotations.servers.Server;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -17,6 +22,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+@OpenAPIDefinition(servers = @Server(url = "/"))
+@SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @RestController
 @RequestMapping("/auth")
 class AuthController {
@@ -48,6 +55,7 @@ class AuthController {
         return new Token(encoder.encode(JwtEncoderParameters.from(claims)).getTokenValue(), "Bearer", ttl.toSeconds());
     }
 
+    @SecurityRequirement(name = "bearerAuth")
     @GetMapping({"/me", "/validate"})
     Identity identity(@AuthenticationPrincipal Jwt token) {
         return new Identity(token.getSubject());

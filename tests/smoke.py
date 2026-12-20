@@ -96,6 +96,12 @@ def main():
     assert db("auth", "SELECT COUNT(*) FROM auth_user WHERE password_hash LIKE '$2a$12$%'") == "1"
     for service in ("patients", "auth", "analytics"):
         assert api("/openapi/" + service)["openapi"].startswith("3.")
+    config = api("/openapi/swagger-config")
+    assert {entry["url"] for entry in config["urls"]} == {
+        "/openapi/patients", "/openapi/auth", "/openapi/analytics"
+    }
+    with OPENER.open(BASE + "/swagger-ui/index.html", timeout=12) as swagger:
+        assert swagger.status == 200 and "Swagger UI" in swagger.read().decode()
     api("/actuator/metrics", token=bearer, status=403)
     print("PASS Auth, Gateway, protected routes and OpenAPI", flush=True)
 

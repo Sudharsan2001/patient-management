@@ -38,3 +38,9 @@
 - CDK synthesized bootstrap-free templates for a LocalStack VPC/subnet and a single-EC2 deployment. Assertions verified the real template's resource allowlist, IMDSv2, standard CPU credits and encrypted root volume deletion.
 - LocalStack 3.8.1 created the synthesized CloudFormation stack, EC2 verified the subnet's VPC, and CloudFormation deleted the stack. The native emulator verified these operations while the Cloud Docker runtime's VFS disk ran out during the upstream image pull.
 - Prepared real AWS read-only preflight, deployment, verification and teardown scripts. The Cloud workspace had no configured AWS credentials, so account plan, credits, quota, region eligibility and zero-cost exposure could not be verified. No real AWS resources were created.
+
+## Phase 7 — Documentation and final regression
+
+- Completed the root README, architecture diagram, design decisions, API reference, deployment guide, measured performance report, résumé evidence and interview guide. Published Swagger UI through Gateway and validated the Postman collection and documentation links.
+- The final Maven package passed all eight tests. The final full-stack Compose smoke suite passed, including Swagger UI, Redis invalidation, Kafka deduplication/dead-letter handling and billing outage and recovery. The Cloud verification used shared read-only runtime mounts for large dependency binaries to accommodate Docker VFS.
+- The LocalStack CloudFormation deploy command also passed against the native emulator. The Cloud VFS disk blocked the LocalStack Docker container. AWS STS verified the credential blocker before any AWS provisioning.
